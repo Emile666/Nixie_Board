@@ -73,7 +73,6 @@ bool bmp180_init(void)
 		sprintf(s,"MC:%d\n",MC)  ; xputs(s);
 		sprintf(s,"MD:%d\n",MD)  ; xputs(s);
 */		
-		
 		// Compute floating-point polynominals:
 
 		c3 = 160.0 * pow(2,-15) * AC3;
@@ -255,10 +254,10 @@ bool bmp180_get_pressure(double *P, double temp)
 		//pu = (0x98 * 256.0) + 0x2F + (0xC0/256.0);
 		
 		s  = temp - 25.0;
-		x  = (x2 * pow(s,2)) + (x1 * s) + x0;
-		y  = (yy2 * pow(s,2)) + (yy1 * s) + yy0;
+		x  = (x2 * s * s) + (x1 * s) + x0;
+		y  = (yy2 * s * s) + (yy1 * s) + yy0;
 		z  = (pu - x) / y;
-		*P = (p2 * pow(z,2)) + (p1 * z) + p0;
+		*P = (p2 * z * z) + (p1 * z) + p0;
 	} // if
 	return(err);
 } // bmp180_get_pressure()
