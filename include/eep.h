@@ -31,12 +31,12 @@
 #define EEPARB_COL_DEWP EEPTR1(0x1C)
 #define EEPARB_COL_PRES EEPTR1(0x1E)
 #define EEPARB_COL_ROLL EEPTR1(0x20)
-#define EEPARB_DST		EEPTR1(0x22)
+#define EEPARB_DST		  EEPTR1(0x22)
+#define EEPARB_RGB_MODE EEPTR1(0x24)
 
 #define NO_INIT      (0xff)
 
 void check_and_init_eeprom(void);
 void read_eeprom_parameters(void);
-void write_eeprom_parameters(void);
 
 #endif /* EEP_H_ */

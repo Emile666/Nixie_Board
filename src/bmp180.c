@@ -17,7 +17,6 @@
 	buy me a (root) beer someday.
 */
 #include <stdio.h>
-#include <math.h>
 #include "bmp180.h"
 #include "i2c.h"
 #include "usart.h"
@@ -26,7 +25,6 @@ int16_t  AC1,AC2,AC3,VB1,VB2,MB,MC,MD;
 uint16_t AC4,AC5,AC6; 
 double   c5,c6,mc,md,x0,x1,x2,yy0,yy1,yy2,p0,p1,p2;
 double   c3,c4,b1;
-char     _error;
 
 // Initialize library for subsequent pressure measurements
 bool bmp180_init(void)
@@ -74,23 +72,22 @@ bool bmp180_init(void)
 		sprintf(s,"MD:%d\n",MD)  ; xputs(s);
 */		
 		// Compute floating-point polynominals:
-
-		c3 = 160.0 * pow(2,-15) * AC3;
-		c4 = pow(10,-3) * pow(2,-15) * AC4;
-		b1 = pow(160,2) * pow(2,-30) * VB1;
-		c5 = (pow(2,-15) / 160) * AC5;
-		c6 = AC6;
-		mc = (pow(2,11) / pow(160,2)) * MC;
-		md = MD / 160.0;
-		x0 = AC1;
-		x1 = 160.0 * pow(2,-13) * AC2;
-		x2 = pow(160,2) * pow(2,-25) * VB2;
-		yy0 = c4 * pow(2,15);
+		c3  = 0.0048828125 * AC3;          // 160.0 * 2^-15
+		c4  = 3.0517578125e-8 * AC4;       // 10^-3 * 2^-15
+		b1  = 2.384185791015625e-5 * VB1;  // 160^2 * 2^-30
+		c5  = 1.9073486328125e-7 * AC5;    // (2^-15) / 160
+		c6  = AC6;
+		mc  = 0.08 * MC;                   // 2^11 / 160^2
+		md  = MD * 0.00625;                // MD / 160.0
+		x0  = AC1;
+		x1  = 0.01953125 * AC2;            // 160.0 * 2^-13
+		x2  = 0.000762939453125 * VB2;     // 160^2 * 2^-25
+		yy0 = c4 * 32768.0;                // c4 * 2^15
 		yy1 = c4 * c3;
 		yy2 = c4 * b1;
-		p0 = (3791.0 - 8.0) / 1600.0;
-		p1 = 1.0 - 7357.0 * pow(2,-20);
-		p2 = 3038.0 * 100.0 * pow(2,-36);
+		p0  = 2.364375;                    // (3791.0 - 8.0) / 1600.0
+		p1  = 1.0 - 0.007016181945800781;  // 1.0 - 7357.0 * 2^-20
+		p2  = 4.42087184637785e-6;         // 3038.0 * 100.0 * 2^-36
 		return(false); // No error
 	} // if
 	else

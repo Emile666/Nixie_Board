@@ -119,6 +119,13 @@ int8_t dht22_read(uint16_t *humidity, int16_t *temperature)
         return result; // Breek direct af bij een leesfout!
     } // if
 
+    // TEST CHECKSUM
+    uint8_t sum = (uint8_t)(bits[0] + bits[1] + bits[2] + bits[3]);
+    if (bits[4] != sum)
+    {
+        return DHTLIB_ERROR_CHECKSUM;
+    } // if
+
     // these bits are always zero, masking them reduces errors.
     bits[0] &= 0x03; // ~FC
     bits[2] &= 0x83; // ~7C
@@ -131,12 +138,6 @@ int8_t dht22_read(uint16_t *humidity, int16_t *temperature)
         *temperature = -*temperature;
     } // if
 
-    // TEST CHECKSUM
-    uint8_t sum = bits[0] + bits[1] + bits[2] + bits[3];
-    if (bits[4] != sum)
-    {
-        return DHTLIB_ERROR_CHECKSUM;
-    } // if
     return DHTLIB_OK;
 } // dht22_read()
 

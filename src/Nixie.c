@@ -32,11 +32,9 @@ uint8_t       blank_begin_m   = 0;
 uint8_t       blank_end_h     = 0;
 uint8_t       blank_end_m     = 0;
 
-uint8_t rgb_pattern = FIXED;		  // RGB color mode: [OFF, RANDOM, DYNAMIC, FIXED]
-uint8_t fixed_rgb_colour = BLACK;	  // RGB colour variable used in Nixie.c
-
-uint8_t       wheel_effect    = 1;    // 0: none, 1: from 59->00, 2: every second/minute
-bool          display_time    = true; // true = hh:mm:ss is on display 
+uint8_t       rgb_pattern  = FIXED;	  // RGB color mode: [OFF, RANDOM, DYNAMIC, FIXED]
+uint8_t       wheel_effect = 1;       // 0: none, 1: from 59->00, 2: every second/minute
+bool          display_time = true;    // true = hh:mm:ss is on display 
 uint8_t		  col_time;				  // Colour for Time display
 uint8_t		  col_date;				  // Colour for Date & Year display
 uint8_t       col_temp; 			  // Colour for Temperature display
@@ -79,9 +77,9 @@ uint8_t  rgb_colour = BLACK;
   Variables: -
   Returns  : The number of milliseconds since power-up
   ------------------------------------------------------------------*/
-unsigned long millis(void)
+uint32_t millis(void)
 {
-	unsigned long m;
+	uint32_t m;
 	// disable interrupts while we read timer0_millis or we might get an
 	// inconsistent value (e.g. in the middle of a write to timer0_millis)
 	ATOMIC_BLOCK(ATOMIC_FORCEON)
@@ -100,7 +98,7 @@ unsigned long millis(void)
   ------------------------------------------------------------------*/
 void delay_msec(uint16_t ms)
 {
-	unsigned long start = millis();
+	uint32_t start = millis();
 
 	while ((millis() - start) < ms) ;
 } // delay_msec()
@@ -113,9 +111,9 @@ void delay_msec(uint16_t ms)
   ------------------------------------------------------------------------*/
 ISR(TIMER2_COMPA_vect)
 {
-	PORTB |= TIME_MEAS; // Time Measurement
-	scheduler_isr(); // call the ISR routine for the task-scheduler
-	t2_millis++;     // update millisecond counter
+	PORTB |= TIME_MEAS;  // Time Measurement
+	scheduler_isr();     // call the ISR routine for the task-scheduler
+	t2_millis++;         // update millisecond counter
 	PORTB &= ~TIME_MEAS; // Time Measurement
 } // ISR()
 
@@ -316,9 +314,9 @@ void dht22_task(void)
 		char s[32];
 		snprintf(s, sizeof(s), "dht22: RH=%u E-1 %%, ", dht22_hum); 
 		xputs(s);
-		snprintf(s, sizeof(s), " T=%d E-1 °C,", dht22_temp);
+		snprintf(s, sizeof(s), " T=%d E-1 ï¿½C,", dht22_temp);
 		xputs(s);
-		sprintf(s, sizeof(s), " dewpoint=%d E-1 °C\n",dht22_dewp);
+		sprintf(s, sizeof(s), " dewpoint=%d E-1 ï¿½C\n",dht22_dewp);
 		xputs(s);
 #endif
 	}
@@ -359,7 +357,7 @@ void bmp180_task(void)
 			if (err) xputs("Terr\n");
 			else
 			{
-				sprintf(s,"%4.1f °C\n",bmp180_temp);
+				sprintf(s,"%4.1f ï¿½C\n",bmp180_temp);
 				xputs(s);
 			} // else
 #endif
@@ -418,71 +416,42 @@ void update_nixies(void)
 		h = (uint8_t)((nixie_bits & 0x00FF0000) >> 16); // isolate hours   digits
 		m = (uint8_t)((nixie_bits & 0x0000FF00) >>  8); // isolate minutes digits
 		s = (uint8_t)(nixie_bits  & 0x000000FF);        // isolate seconds digits
-		switch (wheel_effect)
+		bool anti_poison = (s == 0x00) && ((m == 0x00) || (m == 0x30));
+		bool do_sec = false;
+		bool do_min = false;
+		bool do_hrs = false;
+
+		if (wheel_effect == 0)
 		{
-			case 0: // no wheel-effect
-					if ((s == 0x00) && ((m == 0x00) || (m == 0x30)))
-					{	// Anti-poisoning effect at every half- and full-hour
-						if (wheel_cntr < WH_MAX-1)
-						{
-							bitstream |= ((uint32_t)wheel[wheel_cntr]);         // seconds
-							bitstream &= 0xFF0000FF; // clear minutes and hours bits
-							bitstream |= (((uint32_t)wheel[wheel_cntr]) << 8);  // minutes
-							bitstream |= (((uint32_t)wheel[wheel_cntr]) << 16); // hours
-						} // if
-						if (++wheel_cntr > WH_MAX-1) wheel_cntr = WH_MAX-1;
-					} // if
-					else wheel_cntr = 0; // reset for next second
-					break;
-			case 1: // wheel-effect only from 59 -> 0 (minutes & seconds) + anti-poisoning effect
-					if (s == 0x00)
-					{	// seconds == 0, wheel-effect
-						bitstream |= ((uint32_t)wheel[wheel_cntr]); // seconds
-						if ((m == 0x00) || (m == 0x30))
-						{	// // Anti-poisoning effect at every half- and full-hour
-							if (wheel_cntr < WH_MAX-1)
-							{
-								bitstream &= 0xFF0000FF; // clear minutes and hours bits
-								bitstream |= (((uint32_t)wheel[wheel_cntr]) <<  8); // minutes
-								bitstream |= (((uint32_t)wheel[wheel_cntr]) << 16); // hours
-							} // if							
-						} // if
-						if (++wheel_cntr > WH_MAX-1) wheel_cntr = WH_MAX-1;
-					} // if
-					else wheel_cntr = 0; // reset for next second
-					break;
-			case 2: // wheel-effect on every change in hours / minutes / seconds
-					if (s != bits_sec_old)
-					{	// change in seconds
-						bitstream &= 0xFFFFFF00; // clear seconds bits
-						bitstream |= ((uint32_t)wheel[wheel_cntr]); // seconds
-						if (m != bits_min_old)
-						{	// change in minutes
-							bitstream   &= 0xFFFF00FF; // clear minutes bits
-							bitstream   |= (((uint32_t)wheel[wheel_cntr]) << 8); // minutes
-							if ((h != bits_hrs_old) || (m == 0x30))
-							{	// change in hours or anti-poisoning effect
-								bitstream   &= 0xFF00FFFF; // clear hours bits
-								bitstream   |= (((uint32_t)wheel[wheel_cntr]) << 16); // hours
-								if (wheel_cntr == WH_MAX-1)
-								{
-									bits_hrs_old = h;
-								} // if
-							} // if
-							if (wheel_cntr == WH_MAX-1)
-							{
-								bits_min_old = m;
-							} // if
-						} // if
-						if (++wheel_cntr > WH_MAX-1)
-						{
-							wheel_cntr   = WH_MAX-1;
-							bits_sec_old = s;
-						} // if
-					} // if
-					else wheel_cntr = 0; // reset for next second
-					break;
-		} // switch
+			do_sec = do_min = do_hrs = anti_poison;
+		}
+		else if (wheel_effect == 1)
+		{   // wheel-effect only from 59 -> 0 seconds + anti-poisoning effect
+			do_sec = (s == 0x00);
+			do_min = do_hrs = anti_poison;
+		}
+		else if (wheel_effect == 2)
+		{	// wheel-effect on every change in hours / minutes / seconds
+			do_sec = (s != bits_sec_old);
+			do_min = do_sec && (m != bits_min_old);
+			do_hrs = do_min && ((h != bits_hrs_old) || (m == 0x30));
+		}
+		if (do_sec || do_min || do_hrs)
+		{
+			uint32_t w = (uint32_t)wheel[wheel_cntr];
+			if (do_sec) bitstream = (bitstream & 0xFFFFFF00) | w;
+			if (do_min) bitstream = (bitstream & 0xFFFF00FF) | (w << 8);
+			if (do_hrs) bitstream = (bitstream & 0xFF00FFFF) | (w << 16);
+
+			if (++wheel_cntr >= WH_MAX - 1)
+			{
+				wheel_cntr = WH_MAX - 1;
+				if (do_sec) bits_sec_old = s;
+				if (do_min) bits_min_old = m;
+				if (do_hrs) bits_hrs_old = h;
+			}
+		} // if
+		else wheel_cntr = 0;
 	} // if	
 	//------------------------------------------
 	// Now send the nixie bitstream to hardware
@@ -654,6 +623,39 @@ void update_esp8266_time(void)
     } // switch
 } // update_esp8266_time()
 
+uint8_t resolve_rgb_colour(uint8_t item_col, uint8_t sec)
+{
+    if (set_col_white) return WHITE;
+
+    switch (rgb_pattern)
+    {
+        case RANDOM:  return rand() % 8;
+        case DYNAMIC: return sec % 8;
+        case FIXED:   return (item_col <= 7) ? item_col : BLACK;
+        case OFF:
+        default:      return BLACK;
+    }
+} // resolve_rgb_colour()
+
+void show_normal_time(Time p, uint8_t active_col)
+{
+    display_time = true;
+    check_and_set_summertime(p);
+    nixie_bits = encode_to_bcd(p.hour);
+    nixie_bits <<= 8;
+    nixie_bits |= encode_to_bcd(p.min);
+    nixie_bits <<= 8;
+    nixie_bits |= encode_to_bcd(p.sec);
+    PORTC &= ~(HUMIDITYSYMBOL | PRESSURESYMBOL | DEGREESYMBOL | LED_IN19A);
+    if (p.sec & 0x01) nixie_bits |=  RIGHT_DP4;
+    else              nixie_bits |=  LEFT_DP5;
+    if (p.min & 0x01) nixie_bits |=  RIGHT_DP2;
+    else              nixie_bits |=  LEFT_DP3;
+    if (dst_active)   nixie_bits |=  RIGHT_DP6;
+    else              nixie_bits &= ~RIGHT_DP6;
+    rgb_colour = resolve_rgb_colour(active_col, p.sec);
+} // show_normal_time()
+
 /*------------------------------------------------------------------------
   Purpose  : This task decides what to display on the Nixie Tubes.
 			 Called once every second.
@@ -663,7 +665,9 @@ void update_esp8266_time(void)
 void display_task(void)
 {
 	Time     p; // Time struct
-	uint8_t  c,x;
+	uint8_t  x;
+	uint16_t u16;
+    int16_t  s16;
 	static uint8_t col_white_tmr = 0;
 	static bool blink = false;
 	
@@ -671,28 +675,14 @@ void display_task(void)
 	ds3231_gettime(&p);      // get time from DS3231 RTC
 	update_esp8266_time();   // try to get a time from ESP8266 every 12 hours
     display_time = false;    // start with no-time on display
-	if (set_col_white)
+
+	if (set_col_white && (++col_white_tmr > 2))
 	{   // show white color for 2 seconds
-		rgb_pattern   = SET_WIT;
-		if (++col_white_tmr > 2)
-		{
-			col_white_tmr = 0;
-			set_col_white = false;
-		} // if
+		col_white_tmr = 0;
+		set_col_white = false;
 	} // else
-	else rgb_pattern = FIXED;
-	
-	switch (rgb_pattern)
-	{
-		case RANDOM:  c = rand() % 8;       break;
-		case DYNAMIC: c = p.sec % 8;        break;
-		case FIXED:   c = fixed_rgb_colour; break;
-		case SET_WIT: c = WHITE;            break;
-		case OFF:
-		default:      c = BLACK;            break;   
-	} // switch
-	rgb_colour = c;
-	
+	rgb_colour = resolve_rgb_colour(col_time, p.sec);	
+
 	if (test_nixies) 
 	{   // S3 command or IR 7 command (60 sec.)
 		ftest_nixies(); 
@@ -719,9 +709,7 @@ void display_task(void)
 			nixie_bits |= time_arr[i];
 			nixie_bits <<= 4;
 		} // for i	
-		if (time_arr[POS5] == 1)
-		     rgb_colour = GREEN; // last response ok
-		else rgb_colour = RED;   // last response not ok
+		rgb_colour = (time_arr[POS5] == 1) ? GREEN : RED; // response from ESP8266: 1=OK, 0=Error
 		clear_nixie(6);
 	} // else if
 	else if (set_time_IR != IR_NO_TIME)
@@ -757,6 +745,7 @@ void display_task(void)
 	else switch (p.sec)
 	{
 		case 15: // display date & month
+			if (col_date == COL_HIDE) { show_normal_time(p, col_time); break; }
 			PORTC &= ~(HUMIDITYSYMBOL | PRESSURESYMBOL | DEGREESYMBOL | LED_IN19A);
 			nixie_bits = encode_to_bcd(p.date);
 			nixie_bits <<= 12;
@@ -764,13 +753,11 @@ void display_task(void)
 			nixie_bits <<= 4;
 			clear_nixie(3);
 			clear_nixie(6);
-			if (rgb_pattern == FIXED)
-			{
-				rgb_colour = GREEN;
-			} // if		
+			rgb_colour = resolve_rgb_colour(col_date, p.sec);
 			break;
 
 		case 16: // display year
+			if (col_date == COL_HIDE) { show_normal_time(p, col_time); break; }
 			PORTC &= ~(HUMIDITYSYMBOL | PRESSURESYMBOL | DEGREESYMBOL | LED_IN19A);
 			nixie_bits = encode_to_bcd(p.year / 100);
 			nixie_bits <<= 8;
@@ -778,13 +765,11 @@ void display_task(void)
 			nixie_bits <<= 4;
 			clear_nixie(1);
 			clear_nixie(6);
-			if (rgb_pattern == FIXED)
-			{
-				rgb_colour = GREEN;
-			} // if
+			rgb_colour = resolve_rgb_colour(col_date, p.sec);
 			break;
 
 		case 40: // display temperature
+			if (col_temp == COL_HIDE) { show_normal_time(p, col_time); break; }
 			x = (uint8_t)bmp180_temp;
 			nixie_bits = encode_to_bcd(x);
 			nixie_bits <<= 4;
@@ -795,13 +780,42 @@ void display_task(void)
 			clear_nixie(3);
 			PORTC &= ~(HUMIDITYSYMBOL | PRESSURESYMBOL);
 			PORTC |=  DEGREESYMBOL | LED_IN19A;
-			if (rgb_pattern == FIXED)
-			{
-				rgb_colour = RED;
-			} // if
+			rgb_colour = resolve_rgb_colour(col_temp, p.sec);
 			break;
 
+		case 43: // display humidity (DHT22, E-1 %)
+            if (col_humi == COL_HIDE) { show_normal_time(p, col_time); break; }
+            u16 = (dht22_hum > 999) ? 999 : dht22_hum;
+            nixie_bits = encode_to_bcd((uint8_t)(u16 / 10));
+            nixie_bits <<= 4;
+            nixie_bits |= (uint8_t)(u16 % 10);
+            nixie_bits |= RIGHT_DP5;
+            clear_nixie(1);
+            clear_nixie(2);
+            clear_nixie(3);
+            PORTC &= ~(PRESSURESYMBOL | DEGREESYMBOL);
+            PORTC |=  HUMIDITYSYMBOL | LED_IN19A;
+            rgb_colour = resolve_rgb_colour(col_humi, p.sec);
+            break;
+
+        case 46: // display dewpoint (DHT22, E-1 Â°C)
+            if (col_dewp == COL_HIDE) { show_normal_time(p, col_time); break; }
+            s16 = (dht22_dewp < 0) ? -dht22_dewp : dht22_dewp;
+            if (s16 > 999) s16 = 999;
+            nixie_bits = encode_to_bcd((uint8_t)(s16 / 10));
+            nixie_bits <<= 4;
+            nixie_bits |= (uint8_t)(s16 % 10);
+            nixie_bits |= RIGHT_DP5;
+            clear_nixie(1);
+            clear_nixie(2);
+            clear_nixie(3);
+            PORTC &= ~(HUMIDITYSYMBOL | PRESSURESYMBOL);
+            PORTC |=  DEGREESYMBOL | LED_IN19A;
+            rgb_colour = resolve_rgb_colour(col_dewp, p.sec);
+            break;
+			
 		case 50: // display Pressure in mbar
+			if (col_pres == COL_HIDE) { show_normal_time(p, col_time); break; }
 			x = (uint8_t)(bmp180_pressure / 100.0);
 			nixie_bits = encode_to_bcd(x);
 			nixie_bits <<= 8;
@@ -814,34 +828,17 @@ void display_task(void)
 			clear_nixie(1);
 			PORTC &= ~(HUMIDITYSYMBOL | DEGREESYMBOL);
 			PORTC |=  PRESSURESYMBOL | LED_IN19A;
-			if (rgb_pattern == FIXED)
-			{
-				rgb_colour = YELLOW;
-			} // if
+			rgb_colour = resolve_rgb_colour(col_pres, p.sec);
 			break;
 
 		case 0: // set colour during roll-over
-			if ((wheel_effect > 0) && (rgb_pattern == FIXED))
-			{
-				rgb_colour = col_roll;
-			}
-			// FALL-THROUGH, no break here
+			if ((wheel_effect > 0) && (col_roll <= 7))
+                 show_normal_time(p, col_roll);
+            else show_normal_time(p, col_time);
+			break;
 
 		default: // display normal time
-		    display_time = true;
-			check_and_set_summertime(p); // check for Summer/Wintertime change
-			nixie_bits = encode_to_bcd(p.hour);
-			nixie_bits <<= 8; // SHL 8
-			nixie_bits |= encode_to_bcd(p.min);
-			nixie_bits <<= 8; // SHL 8
-			nixie_bits |= encode_to_bcd(p.sec);
-			PORTC &= ~(HUMIDITYSYMBOL | PRESSURESYMBOL | DEGREESYMBOL | LED_IN19A);
-			if (p.sec & 0x01) nixie_bits |=  RIGHT_DP4;
-			else              nixie_bits |=  LEFT_DP5;
-			if (p.min & 0x01) nixie_bits |=  RIGHT_DP2;
-			else              nixie_bits |=  LEFT_DP3;
-			if (dst_active)   nixie_bits |=  RIGHT_DP6;
-			else              nixie_bits &= ~RIGHT_DP6;
+		    show_normal_time(p, col_time);
 			break;
 	} // else switch
 } // display_task()
@@ -917,8 +914,7 @@ Returns  : free RAM in bytes
 int freeRam (void)
 {
 	extern int __heap_start, *__brkval;
-	int v;
-	return (int) &v - (__brkval == 0 ? (int) &__heap_start : (int) __brkval);
+	return (int) SP - (__brkval == 0 ? (int) &__heap_start : (int) __brkval);
 } // freeRam()
 
 /*------------------------------------------------------------------------
@@ -968,10 +964,11 @@ int main(void)
 		switch (rs232_command_handler()) // run command handler continuously
 		{
 			case ERR_CMD: 
-			     xputs("Command Error\n"); 
+			     snprintf(s,sizeof(s),"Cmd.Err(%s)\n",rs232_inbuf); 
+				 xputs(s);
 				 break;
 			case ERR_NUM: 
-			     sprintf(s,"Number Error (%s)\n",rs232_inbuf);
+			     snprintf(s,sizeof(s),"Num.Err(%s)\n",rs232_inbuf);
 				 xputs(s);
 				 break;
 			default: 

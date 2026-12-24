@@ -58,8 +58,6 @@ ISR(USART_UDRE_vect)
 //-----------------------------------------------------------------------------
 ISR(USART_RX_vect)
 {
-	volatile uint8_t ch;
-	
 	if (!ring_buffer_is_full(&ring_buffer_in))
 	{
 		ring_buffer_put(&ring_buffer_in, UDR0);
@@ -67,7 +65,7 @@ ISR(USART_RX_vect)
 	} // if
 	else
 	{
-		ch = UDR0; // clear RXC0 flag
+		UDR0; // clear RXC0 flag
 		ovf_buf_in = true;
 	}
 	isr_cnt++;

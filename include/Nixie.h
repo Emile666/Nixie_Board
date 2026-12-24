@@ -61,6 +61,7 @@
 #define MAGENTA     (RED | BLUE)
 #define WHITE       (RED |GREEN|BLUE)
 #define BLACK       (0x00)
+#define COL_HIDE    (8)
 
 #define NIXIE_CLEAR (10UL)
 #define NIXIE_CLEAR_ALL ((NIXIE_CLEAR<<20)|(NIXIE_CLEAR<<16)|(NIXIE_CLEAR<<12)|(NIXIE_CLEAR<<8)|(NIXIE_CLEAR<<4)|NIXIE_CLEAR)
@@ -70,8 +71,7 @@
 #define OFF     (0) /* RGB leds are off */
 #define RANDOM  (1) /* Color is selected random */
 #define DYNAMIC (2) /* Color is selected by seconds */
-#define FIXED   (3) /* Color is selected by fixed_rgb_colour */
-#define SET_WIT (4) /* acknowledgement for e0 response from esp8266 */
+#define FIXED   (3) /* Color is selected by col_time ... col_roll vars */
 
 //------------------------
 // Nixie Decimal Points
@@ -149,7 +149,6 @@
 
 uint32_t millis(void);
 void     delay_msec(uint16_t ms);
-void     set_rgb_colour(uint8_t color);
 void     check_and_set_summertime(Time p);
 void     dht22_task(void);
 void     bmp180_task(void);
@@ -157,12 +156,8 @@ void     update_nixies(void);
 uint8_t  encode_to_bcd(uint8_t x);
 void     clear_nixie(uint8_t nr);
 void     ftest_nixies(void);
-void     fixed_random_rgb_colour(uint8_t s, bool rndm);
 bool     blanking_active(Time p);
-void	 dec_point_set(uint8_t dp);
-void	 dec_point_clr(uint8_t dp);
 void     display_task(void);
-void     set_nixie_timedate(uint8_t x, uint8_t y, char z);
 void     init_timer1(void);
 void     init_timer2(void);
 uint16_t tmr1_val(void);

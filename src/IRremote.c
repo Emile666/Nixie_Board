@@ -47,8 +47,7 @@ uint8_t  time_arr[6];                   // Array for changing time or intensity 
 uint8_t  time_arr_idx;                  // Index into time_arr[]
 
 extern uint8_t  tmr1_std;               // FSM for reading IR codes
-extern uint8_t  rgb_pattern;            // RGB color mode: [RANDOM, DYNAMIC, FIXED, OFF]
-extern uint8_t  fixed_rgb_colour;       // Color when rgb_pattern is FIXED
+extern uint8_t  rgb_pattern;            // RGB color mode: [OFF, RANDOM, DYNAMIC, FIXED]
 
 extern uint8_t  test_nixies;		    // Sets Nixie clock in test mode
 extern uint8_t  wheel_effect;			// Wheel-effect on every second and minute change
