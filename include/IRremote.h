@@ -1,5 +1,5 @@
 //******************************************************************************
-// $Id: IRremote.h,v 1.1 2016/05/07 09:37:27 Emile Exp $
+// IRremote.h
 // Version 2.0.1 June, 2015
 // Copyright 2009 Ken Shirriff
 // For details, see http://arcfn.com/2009/08/multi-protocol-infrared-remote-library.html
@@ -13,14 +13,7 @@
 // LG added by Darryl Smith (based on the JVC protocol)
 // Whynter A/C ARC-110WD added by Francesco Meschia
 //
-// E vd Logt: converted into C-library with only NEC protocol
-// $Log: IRremote.h,v $
-// Revision 1.1  2016/05/07 09:37:27  Emile
-// - Project restructure
-//
-// Revision 1.1.1.1  2016/05/07 08:50:25  Emile
-// - Initial version for 1st time check-in to CVS.
-//
+// Emile: converted into C-library with only NEC protocol
 //******************************************************************************
 #ifndef IRremote_h
 #define IRremote_h

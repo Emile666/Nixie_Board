@@ -1,15 +1,7 @@
 //-----------------------------------------------------------------------------
 // Created: 07/12/2011 15:17:35
 // Author : Emile
-// File   : $Id: usart.c,v 1.1 2016/05/07 09:37:27 Emile Exp $
-//-----------------------------------------------------------------------------
-// $Log: usart.c,v $
-// Revision 1.1  2016/05/07 09:37:27  Emile
-// - Project restructure
-//
-// Revision 1.1.1.1  2016/05/07 08:50:25  Emile
-// - Initial version for 1st time check-in to CVS.
-//
+// File   : usart.c
 //-----------------------------------------------------------------------------
 #include "usart.h"
 #include "ring_buffer.h"
@@ -58,8 +50,6 @@ ISR(USART_UDRE_vect)
 //-----------------------------------------------------------------------------
 ISR(USART_RX_vect)
 {
-	volatile uint8_t ch;
-	
 	if (!ring_buffer_is_full(&ring_buffer_in))
 	{
 		ring_buffer_put(&ring_buffer_in, UDR0);
@@ -67,7 +57,7 @@ ISR(USART_RX_vect)
 	} // if
 	else
 	{
-		ch = UDR0; // clear RXC0 flag
+		UDR0; // clear RXC0 flag
 		ovf_buf_in = true;
 	}
 	isr_cnt++;

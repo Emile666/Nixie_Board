@@ -1,5 +1,5 @@
 //******************************************************************************
-// $Id: IRremote.c,v 1.1 2016/05/07 09:37:27 Emile Exp $
+// Filename: IRremote.c
 // Version 2.0.1 June, 2015
 // Copyright 2009 Ken Shirriff
 // For details, see http://arcfn.com/2009/08/multi-protocol-infrared-remote-library.html
@@ -17,17 +17,7 @@
 // LG added by Darryl Smith (based on the JVC protocol)
 // Whynter A/C ARC-110WD added by Francesco Meschia
 //
-// E vd Logt: converted into C-library with only NEC protocol
-// $Log: IRremote.c,v $
-// Revision 1.1  2016/05/07 09:37:27  Emile
-// - Project restructure
-//
-// Revision 1.1.1.1  2016/05/07 08:50:25  Emile
-// - Initial version for 1st time check-in to CVS.
-//
-// Revision 1.2.0.0. 2016/07/09 21:39:30  Ronald
-// - Added and modified several functions
-//
+// Emile: converted into C-library with only NEC protocol
 //******************************************************************************
 #include <avr/interrupt.h>
 #include <stdio.h>
@@ -47,8 +37,7 @@ uint8_t  time_arr[6];                   // Array for changing time or intensity 
 uint8_t  time_arr_idx;                  // Index into time_arr[]
 
 extern uint8_t  tmr1_std;               // FSM for reading IR codes
-extern uint8_t  rgb_pattern;            // RGB color mode: [RANDOM, DYNAMIC, FIXED, OFF]
-extern uint8_t  fixed_rgb_colour;       // Color when rgb_pattern is FIXED
+extern uint8_t  rgb_pattern;            // RGB color mode: [OFF, RANDOM, DYNAMIC, FIXED]
 
 extern uint8_t  test_nixies;		    // Sets Nixie clock in test mode
 extern uint8_t  wheel_effect;			// Wheel-effect on every second and minute change

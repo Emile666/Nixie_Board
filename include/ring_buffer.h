@@ -1,25 +1,13 @@
 /*==================================================================
   File Name    : ring_buffer.h
   Function name: -
-  File name    : $Id: ring_buffer.h,v 1.1 2016/05/07 09:37:27 Emile Exp $
-  Author       : E. van de Logt
+  File name    : ring_buffer.h
+  Author       : Emile
   ------------------------------------------------------------------
   Purpose : This is the header-file that defines all functions and
             structures for working with ring-buffers. These ring-buffers
-			are primarily used for usart ISR driven communication.
-  ------------------------------------------------------------------
-  $Log: ring_buffer.h,v $
-  Revision 1.1  2016/05/07 09:37:27  Emile
-  - Project restructure
-
-  Revision 1.1.1.1  2016/05/07 08:50:25  Emile
-  - Initial version for 1st time check-in to CVS.
-
-  Revision 1.1  2015/07/01 21:10:11  Emile
-  - ring_buffer.h added to CVS repository
-
-  ==================================================================
-*/ 
+			      are primarily used for usart ISR driven communication.
+  ==================================================================*/ 
 #ifndef RING_BUFFER_H
 #define RING_BUFFER_H
 

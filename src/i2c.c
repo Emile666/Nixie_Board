@@ -1,17 +1,9 @@
 /*==================================================================
-  File Name    : $Id: i2c.c,v 1.1 2016/05/07 09:37:27 Emile Exp $
+  File Name    : i2c.c
   Function name: -
   Author       : Peter Fleury <pfleury@gmx.ch> http://jump.to/fleury
   ------------------------------------------------------------------
   Purpose : I2C master library using hardware TWI interface
-  ------------------------------------------------------------------
-  $Log: i2c.c,v $
-  Revision 1.1  2016/05/07 09:37:27  Emile
-  - Project restructure
-
-  Revision 1.1.1.1  2016/05/07 08:50:25  Emile
-  - Initial version for 1st time check-in to CVS.
-
   ================================================================== */ 
 #include <inttypes.h>
 #include <compat/twi.h>
@@ -202,7 +194,7 @@ void i2c_scan(void)
 	char    s[50]; // needed for printing to serial terminal
 	uint8_t x = 0;
 	int     i;     // Leave this as an int!
-	const uint8_t none[] = "none";
+	const char none[] = "none";
 	
 	xputs("I2C-scan: ");
 	for (i = 0x02; i < 0xff; i+=2)

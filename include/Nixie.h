@@ -63,14 +63,15 @@
 #define RGB_MAGENTA     (RGB_RED | RGB_BLUE)
 #define RGB_WHITE       (RGB_RED |RGB_GREEN|RGB_BLUE)
 
-#define BLACK   (0)
-#define RED     (1)
-#define GREEN   (2)
-#define BLUE    (3)
-#define YELLOW  (4)
-#define MAGENTA (5)
-#define CYAN    (6)
-#define WHITE   (7)
+#define BLACK    (0)
+#define RED      (1)
+#define GREEN    (2)
+#define BLUE     (3)
+#define YELLOW   (4)
+#define MAGENTA  (5)
+#define CYAN     (6)
+#define WHITE    (7)
+#define COL_HIDE (8)
 
 #define NIXIE_CLEAR (10UL)
 #define NIXIE_CLEAR_ALL ((NIXIE_CLEAR<<20)|(NIXIE_CLEAR<<16)|(NIXIE_CLEAR<<12)|(NIXIE_CLEAR<<8)|(NIXIE_CLEAR<<4)|NIXIE_CLEAR)
@@ -117,14 +118,6 @@
 #define DP_SH_RIGHT (9)  
 #define DP_SL_LEFT  (10) /* dec. point for pressure and temperature */
 #define DP_SL_RIGHT (11) /* 1 = DST-active */
-
-//------------------------
-// BMP180 STD Defines
-//------------------------
-#define S180_START_T (0)
-#define S180_GET_T   (1)
-#define S180_START_P (2)
-#define S180_GET_P   (3)
 
 //-----------------------------------------------------------------------------------------------
 // https://wp.josh.com/2014/05/13/ws2812-neopixels-are-not-so-finicky-once-you-get-to-know-them/

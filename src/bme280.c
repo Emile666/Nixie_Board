@@ -5,8 +5,8 @@
   ------------------------------------------------------------------
   Purpose : local implementation for bme280 library
   ================================================================== */ 
-#include "bme280.h"
 #include <inttypes.h>
+#include "bme280.h"
 
 // Calibration data
 uint16_t dig_T1;
@@ -38,9 +38,7 @@ int32_t  t_fine;
   ------------------------------------------------------------------------*/
 bool bme280_write8(uint8_t reg, uint8_t dat)
 {
-	bool    err = false;
-	
-	err = (i2c_start(BME280_I2C_ADDR | I2C_WRITE) == I2C_NACK); // generate I2C start + output address to I2C bus
+	bool err = (i2c_start(BME280_I2C_ADDR | I2C_WRITE) == I2C_NACK); // generate I2C start + output address to I2C bus
 	if (!err) err = (i2c_write(reg) == I2C_NACK); // seconds register is first register to read
 	if (!err) err = (i2c_write(dat) == I2C_NACK); // seconds register is first register to read
 	i2c_stop();
@@ -48,63 +46,77 @@ bool bme280_write8(uint8_t reg, uint8_t dat)
 } // bme280_write8()
 
 /*------------------------------------------------------------------------
-  Purpose  : This function reads one 8-bit register from the BME280
-             and returns the result.
-  Variables: reg: the i2c address of the register to read
-  Returns  : the 8-bit result
+  Purpose  : Read one 8-bit register from the BME280.
+  Variables: reg : register address
+             *err: set to true on I2C error (sticky: never cleared here)
+  Returns  : the 8-bit register value
   ------------------------------------------------------------------------*/
 uint8_t bme280_read8(uint8_t reg, bool *err)
 {
-	uint8_t x = 0;	
-	
-	// dig_T register lsb = 0x88, msb = 0x89
-	*err = (i2c_start(BME280_I2C_ADDR | I2C_WRITE) == I2C_NACK); // generate I2C start + output address to I2C bus
-	if (!*err) *err = (i2c_write(reg) == I2C_NACK); // seconds register is first register to read
-	if (!*err) *err = (i2c_rep_start(BME280_I2C_ADDR | I2C_READ) == I2C_NACK);
-	if (!*err) x   = (uint8_t)i2c_readNak();
+	uint8_t x = 0;
+	bool    local_err;
+
+	local_err = (i2c_start(BME280_I2C_ADDR | I2C_WRITE) == I2C_NACK);
+	if (!local_err) local_err = (i2c_write(reg) == I2C_NACK);
+	if (!local_err) local_err = (i2c_rep_start(BME280_I2C_ADDR | I2C_READ) == I2C_NACK);
+	if (!local_err) x = (uint8_t)i2c_readNak();
 	i2c_stop();
+
+	if (local_err && (err != NULL)) *err = true;
 	return x;
 } // bme280_read8()
 
 /*------------------------------------------------------------------------
-  Purpose  : This function reads one 16-bit register from the BME280
-             and returns the result.
-  Variables: reg: the i2c address of the register to read
+  Purpose  : Read one little-endian 16-bit register pair from the BME280.
+  Variables: reg : LSB register address
+             *err: set to true on I2C error
   Returns  : the 16-bit result
   ------------------------------------------------------------------------*/
 uint16_t bme280_read16(uint8_t reg, bool *err)
 {
-	uint8_t  msb_reg, lsb_reg;
-	uint16_t retv;
-	
-	lsb_reg = bme280_read8(reg,err);
-	msb_reg = bme280_read8(reg+1,err);
-	retv    = (uint16_t)msb_reg << 8 | lsb_reg;
-	return retv;
+	uint8_t buf[2] = {0, 0};
+
+	bme280_readN(reg, 2, buf, err);
+	return ((uint16_t)buf[1] << 8) | buf[0];
 } // bme280_read16()
 
 /*------------------------------------------------------------------------
-  Purpose  : This function reads N  8-bit registers from the BME280
-             and returns the result.
-  Variables: reg: the first register address to read from
-             len: the number of 8-bit registers to read
-			 *p : pointer to struct where to store the registers read
-			 *err: true = error
-  Returns  : - 
+  Purpose  : Burst-read N consecutive 8-bit registers from the BME280.
+  Variables: reg : first register address
+             len : number of bytes to read
+             *p  : destination buffer
+             *err: set to true on I2C error (sticky)
+  Returns  : -
   ------------------------------------------------------------------------*/
 void bme280_readN(uint8_t reg, uint8_t len, uint8_t *p, bool *err)
 {
-	uint8_t  i = 0;
-	
-	*err = false;
-	while ((i < len) && !*err)
-	{
-		p[i] = bme280_read8(reg+i,err);
-		i++;
-	} // while
-} // bme280_readN()
+	bool    local_err;
+	uint8_t i;
 
-int8_t get_calib_data()
+	if ((len == 0) || (p == NULL)) return;
+
+	local_err = (i2c_start(BME280_I2C_ADDR | I2C_WRITE) == I2C_NACK);
+	if (!local_err) local_err = (i2c_write(reg) == I2C_NACK);
+	if (!local_err) local_err = (i2c_rep_start(BME280_I2C_ADDR | I2C_READ) == I2C_NACK);
+	if (!local_err)
+	{
+		for (i = 0; i < (uint8_t)(len - 1); i++)
+		{
+			p[i] = (uint8_t)i2c_readAck();
+		}
+		p[len - 1] = (uint8_t)i2c_readNak();
+	}
+	i2c_stop();
+
+	if (local_err && (err != NULL)) *err = true;
+} // bme280_readN() 
+
+/*------------------------------------------------------------------------
+  Purpose  : Read factory calibration parameters from BME280 NVM.
+  Variables: -
+  Returns  : true = error
+  ------------------------------------------------------------------------*/
+bool get_calib_data(void)
 {
 	bool    err = false;
 	uint8_t lsb, msb;
@@ -127,12 +139,12 @@ int8_t get_calib_data()
 	dig_H2 = (int16_t)bme280_read16(0xE1,&err);      // Read dig_H2
 	dig_H3 = bme280_read8(0xE3,&err);                // Read dig_H3
 	
+	// dig_H4 and dig_H5 are 12-bit signed values sharing register 0xE5 
 	msb = bme280_read8(0xE4,&err);
 	lsb = bme280_read8(0xE5,&err);
-	dig_H4 = ((int16_t)msb << 4) | (lsb & 0x0F);
-	msb = bme280_read8(0xE6,&err);
-	dig_H5  = (int16_t)msb << 4;
-	dig_H5 |= (lsb >> 4) & 0x0F;
+	dig_H4 = ((int16_t)(int8_t)msb << 4) | (lsb & 0x0F);
+	msb    = bme280_read8(0xE6, &err);
+	dig_H5 = ((int16_t)(int8_t)msb << 4) | ((lsb >> 4) & 0x0F);
 	dig_H6 = (int8_t)bme280_read8(0xE7,&err);
 
 #ifdef DEBUG_SENSORS
@@ -160,6 +172,80 @@ int8_t get_calib_data()
 } // get_calib_data()
 
 /*------------------------------------------------------------------------
+  Purpose  : Compensate raw temperature and update global t_fine.
+  Returns  : Compensated temperature in E-2 C (e.g. 2135 = 21.35 C)
+  ------------------------------------------------------------------------*/
+static int32_t compensate_temperature(int32_t adc_T)
+{
+	int32_t var1, var2;
+
+	var1   = ((((adc_T >> 3) - ((int32_t)dig_T1 << 1))) * ((int32_t)dig_T2)) >> 11;
+	var2   = (((((adc_T >> 4) - ((int32_t)dig_T1)) *
+	            ((adc_T >> 4) - ((int32_t)dig_T1))) >> 12) * ((int32_t)dig_T3)) >> 14;
+	t_fine = var1 + var2;
+	return (t_fine * 5 + 128) >> 8;
+} // compensate_temperature()
+
+/*------------------------------------------------------------------------
+  Purpose  : Compensate raw pressure using current t_fine.
+  Returns  : Compensated pressure in 0.1 hPa (= 10 Pa, e.g. 10132 = 1013.2 hPa)
+  ------------------------------------------------------------------------*/
+static uint32_t compensate_pressure(int32_t adc_P)
+{
+	int32_t  var1, var2;
+	uint32_t p;
+
+	var1 = (((int32_t)t_fine) >> 1) - (int32_t)64000;
+	var2 = (((var1 >> 2) * (var1 >> 2)) >> 11) * ((int32_t)dig_P6);
+	var2 = var2 + ((var1 * ((int32_t)dig_P5)) << 1);
+	var2 = (var2 >> 2) + (((int32_t)dig_P4) << 16);
+	var1 = (((dig_P3 * (((var1 >> 2) * (var1 >> 2)) >> 13)) >> 3) +
+	        ((((int32_t)dig_P2) * var1) >> 1)) >> 18;
+	var1 = ((((32768 + var1)) * ((int32_t)dig_P1)) >> 15);
+	if (var1 == 0)
+	{
+		return 0; // avoid division by zero
+	}
+	p = (((uint32_t)(((int32_t)1048576) - adc_P) - (var2 >> 12))) * 3125;
+	if (p < 0x80000000UL)
+	{
+		p = (p << 1) / ((uint32_t)var1);
+	}
+	else
+	{
+		p = (p / (uint32_t)var1) * 2;
+	}
+	var1 = (((int32_t)dig_P9) * ((int32_t)(((p >> 3) * (p >> 3)) >> 13))) >> 12;
+	var2 = (((int32_t)(p >> 2)) * ((int32_t)dig_P8)) >> 13;
+	p    = (uint32_t)((int32_t)p + ((var1 + var2 + dig_P7) >> 4));
+	return (p + 5U) / 10U; // convert Pa to 0.1 hPa (rounded)
+} // compensate_pressure()
+
+/*------------------------------------------------------------------------
+  Purpose  : Compensate raw humidity using current t_fine.
+  Returns  : Compensated humidity in E-3 % (0 .. 100000, e.g. 46333 = 46.333 %RH)
+  ------------------------------------------------------------------------*/
+static uint32_t compensate_humidity(int32_t adc_H)
+{
+	int32_t  v_x1_u32r;
+	uint32_t H;
+
+	v_x1_u32r = (t_fine - ((int32_t)76800));
+	v_x1_u32r = (((((adc_H << 14) - (((int32_t)dig_H4) << 20) - (((int32_t)dig_H5) * v_x1_u32r)) +
+	            ((int32_t)16384)) >> 15) * (((((((v_x1_u32r * ((int32_t)dig_H6)) >> 10) *
+	            (((v_x1_u32r * ((int32_t)dig_H3)) >> 11) + ((int32_t)32768))) >> 10) +
+	            ((int32_t)2097152)) * ((int32_t)dig_H2) + 8192) >> 14));
+	v_x1_u32r = (v_x1_u32r - (((((v_x1_u32r >> 15) * (v_x1_u32r >> 15)) >> 7) *
+	            ((int32_t)dig_H1)) >> 4));
+	v_x1_u32r = (v_x1_u32r < 0 ? 0 : v_x1_u32r);
+	v_x1_u32r = (v_x1_u32r > 419430400 ? 419430400 : v_x1_u32r);
+
+	H = (uint32_t)(v_x1_u32r >> 12); // Q22.10 format
+	H = (H * 125U + 64U) >> 7;       // Convert to E-3 % (rounded)
+	return H;
+} // compensate_humidity() 
+
+/*------------------------------------------------------------------------
   Purpose  : This functions initializes the bme280 device
   Variables: -
   Returns  : -
@@ -173,177 +259,160 @@ void bme280_init(void)
 	// BME280 initialization. (BME280_REG_ID) 
 	bme280_id = bme280_read8(BME280_CHIP_ID_ADDR,&err); // Read Chip-ID from bme280
 	xputs("bme280_init(): ");
-	if (err)  xputs("i2c-err\n");
-	else      
+	if (err)  
 	{
-		xputs("ok\nchip-id: ");
-		if (bme280_id == BME280_CHIP_ID) 
+		xputs("i2c-err\n");
+		return;
+	} // if
+	xputs("ok\nchip-id: ");
+	if (bme280_id != BME280_CHIP_ID) 
+	{
+		sprintf(s2,"error (0x%x)\n",bme280_id);
+		xputs(s2);
+		return;
+	} // if
+	else
+	{
+		xputs("ok\n");
+		/* Write the soft reset command in the sensor */
+		err = bme280_write8(BME280_RESET_ADDR, BME280_RESET);
+		/* As per data sheet, startup time is 2 ms. */
+		delay_msec(3); // extra margin
+		if (!err) 
 		{
+			xputs("reset: ok\n");
+			/* Read the calibration data */
+			err = get_calib_data();
+			xputs("calib: ");
+			if (err) xputs("not ");
 			xputs("ok\n");
-			/* Write the soft reset command in the sensor */
-			err = bme280_write8(BME280_RESET_ADDR, BME280_RESET);
-			/* As per data sheet, startup time is 2 ms. */
-			delay_msec(2);
-			if (!err) 
-			{
-				xputs("reset: ok\n");
-				/* Read the calibration data */
-				err = get_calib_data();
-				xputs("calib: ");
-				if (err) xputs("not ");
-				xputs("ok\n");
-			} // if
-		} // if		
-		else 
-		{
-			sprintf(s2,"error (0x%x)\n",bme280_id);
-			xputs(s2);
-		} // else
-	} // else	
+			if (err) return;
+		} // if
+	} // if		
 	
-	// Settings and performance for indoor navigation (Data sheet recommendation settings)
-	// Setting will be set while BME280 is in sleep mode
-	//
-	// Indoor Sensor mode:
-	//  * Normal mode
-	//  * Oversampling: Pressure x16, Temperature x2, Humidity x1
-	//  * IIR filter: 16
-	// Start to set BME280 register ctrl_hum (BME280_REG_CTRL_HUM)
-	err = bme280_write8(BME280_CTRL_HUM_ADDR,BME280_OSRS_H);	        // Humidity oversampling x1
-	
-	// Set BME280 register config (BME280_REG_CONFIG).
-	// Register has to be set in Sleep mode, before BME280_REG_CTRL_MEAS is set 
-	err = bme280_write8(BME280_CONFIG_ADDR,BME280_T_SB | BME280_FILTER); // T_standby = 0.5 msec, IIR filter set to x16
-
-	// Set BME280 register ctrl_meas (BME280_REG_CTRL_MEAS)
-	err = bme280_write8(BME280_CTRL_MEAS_ADDR,BME280_OSRS_T | BME280_OSRS_P | BME280_MODE); // Set to Normal mode
+	// Indoor navigation settings (written while in Sleep mode after reset):
+	// Normal mode, Pressure x16, Temperature x2, Humidity x1, IIR filter 16
+	err  = bme280_write8(BME280_CTRL_HUM_ADDR, BME280_OSRS_H);
+	err |= bme280_write8(BME280_CONFIG_ADDR, BME280_T_SB | BME280_FILTER);
+	err |= bme280_write8(BME280_CTRL_MEAS_ADDR, BME280_OSRS_T | BME280_OSRS_P | BME280_MODE); 
 } // bme280_init()
 
 /*------------------------------------------------------------------------
-  Purpose  : This task is called to read the BME280 temperature in E-2 °C.
-  Variables: -
-  Returns  : Compensated temperature in E-2 °C
+  Purpose  : Burst-read 0xF7..0xFE and calculate T, P and H from one sample.
+  Variables: *temp_e2c   : temperature in E-2 C (nullable)
+             *press_01hpa: pressure in 0.1 hPa (nullable)
+             *hum_e3pct  : humidity in E-3 %RH (nullable)
+  Returns  : true = I2C error
+  ------------------------------------------------------------------------*/
+bool bme280_read_all(int32_t *temp_e2c, uint32_t *press_01hpa, uint32_t *hum_e3pct)
+{
+	uint8_t buf[BME280_DATA_LEN];
+	bool    err = false;
+	int32_t adc_P, adc_T, adc_H, t;
+
+	bme280_readN(BME280_DATA_ADDR, BME280_DATA_LEN, buf, &err);
+	if (err) return true;
+
+	adc_P = ((int32_t)buf[0] << 12) | ((int32_t)buf[1] << 4) | (buf[2] >> 4);
+	adc_T = ((int32_t)buf[3] << 12) | ((int32_t)buf[4] << 4) | (buf[5] >> 4);
+	adc_H = ((int32_t)buf[6] << 8)  | (int32_t)buf[7];
+
+#ifdef DEBUG_SENSORS
+	char s2[40];
+	sprintf(s2, "adc_P = 0x%lx\n", (unsigned long)adc_P); xputs(s2);
+	sprintf(s2, "adc_T = 0x%lx\n", (unsigned long)adc_T); xputs(s2);
+	sprintf(s2, "adc_H = 0x%lx\n", (unsigned long)adc_H); xputs(s2);
+#endif
+
+	t = compensate_temperature(adc_T); // always first to refresh t_fine
+	if (temp_e2c != NULL)    *temp_e2c    = t;
+	if (press_01hpa != NULL) *press_01hpa = compensate_pressure(adc_P);
+	if (hum_e3pct != NULL)   *hum_e3pct   = compensate_humidity(adc_H);
+	return false;
+} // bme280_read_all() 
+
+/*------------------------------------------------------------------------
+  Purpose  : Read BME280 temperature in E-2 C (and update t_fine).
+  Returns  : Compensated temperature in E-2 C
+
   ------------------------------------------------------------------------*/
 int32_t bme280_temperature(void)
 {
-	int32_t  adc_T; 
-	int32_t  var1, var2;
-	int32_t	 T;
-	
-	uint8_t msb_t, lsb_t, xlsb_t;
-	char    s2[30];
+	uint8_t buf[3];
 	bool    err = false;
-	
-	msb_t  = bme280_read8(0xFA,&err); // Read msb_t
-	lsb_t  = bme280_read8(0xFB,&err); // read lsb_t
-	xlsb_t = bme280_read8(0xFC,&err); // read xlsb_t
-    adc_T  = (xlsb_t >> 4) & 0x0000000F;
-	adc_T |= ((uint32_t)msb_t << 12) | ((uint32_t)lsb_t << 4);
+	int32_t adc_T;
+
+	bme280_readN(0xFA, 3, buf, &err);
+	if (err) return 0;
+
+	adc_T = ((int32_t)buf[0] << 12) | ((int32_t)buf[1] << 4) | (buf[2] >> 4);
 #ifdef DEBUG_SENSORS
-	sprintf(s2,"msb_t = %x\n",msb_t);    xputs(s2);
-	sprintf(s2,"lsb_t = %x\n",lsb_t);    xputs(s2);
-	sprintf(s2,"xlsb_t = %x\n",xlsb_t);  xputs(s2);
-	sprintf(s2,"adc_T = 0x%lx\n",adc_T); xputs(s2);
-#endif	
-	// Calculate Temperature in 32bit precision
-    var1   = ((((adc_T >> 3) - ((int32_t)dig_T1 << 1))) * ((int32_t)dig_T2)) >> 11;
-	var2   = (((((adc_T >> 4) - ((int32_t)dig_T1)) * ((adc_T >> 4) - ((int32_t)dig_T1))) >> 12) * ((int32_t)dig_T3)) >> 14;
-	t_fine = var1 + var2;
-    T      = (t_fine * 5 + 128) >> 8;	
-	//sprintf(s2,"T = %ld\n",T);
-	//xputs(s2);
-	return T;
+	char s2[40];
+	sprintf(s2, "msb_t = %x\n", buf[0]);               xputs(s2);
+	sprintf(s2, "lsb_t = %x\n", buf[1]);               xputs(s2);
+	sprintf(s2, "xlsb_t = %x\n", buf[2]);              xputs(s2);
+	sprintf(s2, "adc_T = 0x%lx\n", (unsigned long)adc_T); xputs(s2);
+#endif
+	return compensate_temperature(adc_T);
 } // bme280_temperature()
 
 /*------------------------------------------------------------------------
-  Purpose  : This task is called to read the BME280 temperature in Pascal.
-  Variables: -
-  Returns  : Compensated pressure in Pa.
+  Purpose  : Read BME280 pressure in 0.1 hPa (= 10 Pa).
+  Returns  : Compensated pressure in 0.1 hPa
   ------------------------------------------------------------------------*/
 uint32_t bme280_pressure(void)
 {
-	int32_t  var1, var2;
-	uint32_t p;
-	int32_t  adc_P;
-	uint8_t  msb_p, lsb_p, xlsb_p;
-	char     s2[30];
-	bool     err = false;
-	
-	msb_p  = bme280_read8(0xF7,&err); // Read msb_t
-	lsb_p  = bme280_read8(0xF8,&err); // read lsb_t
-	xlsb_p = bme280_read8(0xF9,&err); // read xlsb_t
-    adc_P  = (xlsb_p >> 4) & 0x0000000F;
-	adc_P |= ((uint32_t)msb_p << 12) | ((uint32_t)lsb_p << 4);
+	uint8_t buf[3];
+	bool    err = false;
+	int32_t adc_P;
+
+	bme280_readN(0xF7, 3, buf, &err);
+	if (err) return 0;
+
+	adc_P = ((int32_t)buf[0] << 12) | ((int32_t)buf[1] << 4) | (buf[2] >> 4);
 #ifdef DEBUG_SENSORS
-	sprintf(s2,"msb_t = %x\n",msb_p);    xputs(s2);
-	sprintf(s2,"lsb_t = %x\n",lsb_p);    xputs(s2);
-	sprintf(s2,"xlsb_t = %x\n",xlsb_p);  xputs(s2);
-	sprintf(s2,"adc_P = 0x%lx\n",adc_P); xputs(s2);
-#endif	
-	// Calculate Pressure in 32-bit precision
-	var1 = (((int32_t)t_fine)>>1) - (int32_t)64000;
-	var2 = (((var1>>2) * (var1>>2)) >> 11 ) * ((int32_t)dig_P6);
-	var2 = var2 + ((var1*((int32_t)dig_P5))<<1);
-	var2 = (var2>>2)+(((int32_t)dig_P4)<<16);
-	var1 = (((dig_P3 * (((var1>>2) * (var1>>2)) >> 13 )) >> 3) + ((((int32_t)dig_P2) * var1)>>1))>>18;
-	var1 =((((32768+var1))*((int32_t)dig_P1))>>15);
-	if (var1 == 0)
-	{
-		return 0; // avoid exception caused by division by zero
-	}
-	p = (((uint32_t)(((int32_t)1048576)-adc_P)-(var2>>12)))*3125;
-	if (p < 0x80000000)
-	{
-		p = (p << 1) / ((uint32_t)var1);
-	}
-	else
-	{
-		p = (p / (uint32_t)var1) * 2;
-	}
-	var1 = (((int32_t)dig_P9) * ((int32_t)(((p>>3) * (p>>3))>>13)))>>12;
-	var2 = (((int32_t)(p>>2)) * ((int32_t)dig_P8))>>13;
-	p = (uint32_t)((int32_t)p + ((var1 + var2 + dig_P7) >> 4));
-	p /= 10; // round to 1 decimal
-	//sprintf(s2,"P = %ld\n",p);
-	//xputs(s2);
-	return p;
+	char s2[40];
+	sprintf(s2, "msb_p = %x\n", buf[0]);               xputs(s2);
+	sprintf(s2, "lsb_p = %x\n", buf[1]);               xputs(s2);
+	sprintf(s2, "xlsb_p = %x\n", buf[2]);              xputs(s2);
+	sprintf(s2, "adc_P = 0x%lx\n", (unsigned long)adc_P); xputs(s2);
+#endif
+	return compensate_pressure(adc_P);
 } // bme280_pressure()
 
 /*------------------------------------------------------------------------
-  Purpose  : This task is called to read the BME280 humidity in E-3 %.
-  Variables: -
-  Returns  : Compensated humidity in E-3 %
-             Returns humidity in %RH as unsigned 32 bit integer in Q22.10 
-			 format (22 integer and 10 fractional bits). 
-			 Output value of “47445” represents 47445/1024 = 46.333 %RH
+  Purpose  : Read BME280 humidity in E-3 %.
+  Returns  : Compensated humidity in E-3 % (0 .. 100000, e.g. 46333 = 46.333 %RH)
   ------------------------------------------------------------------------*/
 uint32_t bme280_humidity(void)
 {
-	int32_t  adc_H; 
-	uint32_t v_x1_u32r,H;
-	uint8_t  msb_h, lsb_h;
-	char     s2[30];
-	bool     err = false;
-	
-	msb_h  = bme280_read8(0xFD,&err); // Read msb_h
-	lsb_h  = bme280_read8(0xFE,&err); // read lsb_h
-	adc_H  = ((uint32_t)msb_h << 8) | (uint32_t)lsb_h;
+	uint8_t buf[2];
+	bool    err = false;
+	int32_t adc_H;
+
+	bme280_readN(0xFD, 2, buf, &err);
+	if (err) return 0;
+
+	adc_H = ((int32_t)buf[0] << 8) | (int32_t)buf[1];
 #ifdef DEBUG_SENSORS
-	sprintf(s2,"msb_h = %x\n",msb_h);    xputs(s2);
-	sprintf(s2,"lsb_h = %x\n",lsb_h);    xputs(s2);
-	sprintf(s2,"adc_H = 0x%lx\n",adc_H); xputs(s2);
-#endif	
-	// Calculate Humidity in 32-bit precision
-	v_x1_u32r = (t_fine - ((uint32_t)76800));
-	v_x1_u32r = (((((adc_H << 14) - (((int32_t)dig_H4) << 20) - (((int32_t)dig_H5) * v_x1_u32r)) +
-                ((int32_t)16384)) >> 15) * (((((((v_x1_u32r * ((int32_t)dig_H6)) >> 10) * (((v_x1_u32r *
-				((int32_t)dig_H3)) >> 11) + ((int32_t)32768))) >> 10) + ((int32_t)2097152)) *
-				((int32_t)dig_H2) + 8192) >> 14));
-	v_x1_u32r = (v_x1_u32r - (((((v_x1_u32r >> 15) * (v_x1_u32r >> 15)) >> 7) * ((int32_t)dig_H1)) >> 4));
-	v_x1_u32r = (v_x1_u32r < 0 ? 0 : v_x1_u32r);
-	v_x1_u32r = (v_x1_u32r > 419430400 ? 419430400 : v_x1_u32r);
-	H  = (uint32_t)(v_x1_u32r >> 12);
-	H  = H * 125 >> 7; // * 1000 / 1024 = 125 / 128
-	//sprintf(s2,"H = %ld\n",H);
-	//xputs(s2);
-	return H;} // bme280_humidity()
+	char s2[40];
+	sprintf(s2, "msb_h = %x\n", buf[0]);               xputs(s2);
+	sprintf(s2, "lsb_h = %x\n", buf[1]);               xputs(s2);
+	sprintf(s2, "adc_H = 0x%lx\n", (unsigned long)adc_H); xputs(s2);
+#endif
+	return compensate_humidity(adc_H);
+} // bme280_humidity()
+
+/*------------------------------------------------------------------------
+  Purpose  : Approximate dew point using T_d = T - (100 - RH) / 5
+             (accurate within ~1 C for RH > 50 %, no floating-point).
+  Variables: humidity: relative humidity in E-1 % (0 .. 1000)
+             celsius : air temperature in E-1 C (e.g. 214 = 21.4 C)
+  Returns  : Dew point in E-1 C
+  ------------------------------------------------------------------------*/
+int16_t bme280_dewpoint(uint16_t humidity, int16_t celsius)
+{
+    if (humidity > 1000U) humidity = 1000U;
+    return (int16_t)(celsius - (int16_t)((1000U - humidity + 2U) / 5U));
+} // bme280_dewpoint()
+

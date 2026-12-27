@@ -1,17 +1,9 @@
 /*==================================================================
-  File Name    : $Id: command_interpreter.h,v 1.1 2016/05/07 09:37:27 Emile Exp $
+  File Name    : command_interpreter.h
   Function name: -
-  Author       : E v.d. Logt
+  Author       : Emile
   ------------------------------------------------------------------
   Purpose : Header file for command_interpreter.c
-  ------------------------------------------------------------------
-  $Log: command_interpreter.h,v $
-  Revision 1.1  2016/05/07 09:37:27  Emile
-  - Project restructure
-
-  Revision 1.1.1.1  2016/05/07 08:50:25  Emile
-  - Initial version for 1st time check-in to CVS.
-
   ================================================================== */ 
 #ifndef _CI_H
 #define _CI_H   1

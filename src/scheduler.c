@@ -3,27 +3,31 @@
   Function name: scheduler_isr(), dispatch_tasks(), add_task(),
                  enable_task()  , disable_task()  , set_task_time_period(),
 				 list_all_tasks()
-  File name    : $Id: scheduler.c,v 1.1 2016/05/07 09:37:27 Emile Exp $
-  Author       : E. van de Logt
+  File name    : scheduler.c
+  Author       : Emile
   ------------------------------------------------------------------
   Purpose : This files contains all the functions for adding and
             executing tasks in a cooperative (non pre-emptive) way.
-  ------------------------------------------------------------------
-  $Log: scheduler.c,v $
-  Revision 1.1  2016/05/07 09:37:27  Emile
-  - Project restructure
-
-  Revision 1.1.1.1  2016/05/07 08:50:25  Emile
-  - Initial version for 1st time check-in to CVS.
-
-  ==================================================================
-*/ 
+  ==================================================================*/ 
+#include <stdio.h>
+#include <avr/interrupt.h> // needed for cli() and sei()
 #include "scheduler.h"
 
 extern unsigned long millis(void);
 
 task_struct task_list[MAX_TASKS]; // struct with all tasks
 uint8_t     max_tasks = 0;
+
+/*-----------------------------------------------------------------------------
+  Purpose  : Initialization function for scheduler. Should be called before 
+	           calling any other scheduler function.
+  Variables: task_list[] structure
+  Returns  : -
+  ---------------------------------------------------------------------------*/
+void scheduler_init(void)
+{
+    memset(task_list,0x00,sizeof(task_list)); // clear task_list array
+} // scheduler_init()
 
 /*-----------------------------------------------------------------------------
   Purpose  : Run-time function for scheduler. Should be called from within
@@ -36,7 +40,7 @@ void scheduler_isr(void)
 {
 	uint8_t index = 0; // index in task_list struct
 
-	while(task_list[index].pFunction)
+	while((index < MAX_TASKS) && task_list[index].pFunction)
 	{
 		//First go through the initial delay
 		if(task_list[index].Delay > 0)
@@ -50,6 +54,7 @@ void scheduler_isr(void)
 			if(task_list[index].Counter == 0)
 			{
 				//Set the flag and reset the counter;
+				task_list[index].Counter = task_list[index].Period;
 				task_list[index].Status |= TASK_READY;
 			} // if
 		} // else
@@ -70,14 +75,16 @@ void dispatch_tasks(void)
 	uint32_t time2;
 
 	//go through the active tasks
-	while(task_list[index].pFunction)
+	while((index < MAX_TASKS) && task_list[index].pFunction)
 	{
 		if((task_list[index].Status & (TASK_READY | TASK_ENABLED)) == (TASK_READY | TASK_ENABLED))
 		{
 			time1 = millis(); // Read msec. timer
 			task_list[index].pFunction(); // run the task
+			cli(); // make sure this does not get interrupted!
 			task_list[index].Status  &= ~TASK_READY; // reset the task when finished
 			task_list[index].Counter  = task_list[index].Period; // reset counter
+			sei();
 			time2 = millis(); // read msec. timer
 			if (time2 < time1) time2 += UINT32_MAX - time1; // overflows every 49.7 days, unlikely
 			else               time2 -= time1; 
@@ -100,35 +107,32 @@ void dispatch_tasks(void)
              period  : period between two calls in msec.
   Returns  : [NO_ERR, ERR_MAX_TASKS]
   ---------------------------------------------------------------------------*/
-uint8_t add_task(void (*task_ptr), char *Name, uint16_t delay, uint16_t period)
+uint8_t add_task(void (*task_ptr)(), char *Name, uint16_t delay, uint16_t period)
 {
 	uint8_t  index = 0;
-	uint16_t temp1 = (uint16_t)(delay  * TICKS_PER_SEC / 1000);
-	uint16_t temp2 = (uint16_t)(period * TICKS_PER_SEC / 1000);
-
-	if (max_tasks >= MAX_TASKS)
-		return ERR_MAX_TASKS;
-		
-	//go through the active tasks
-	if(task_list[index].Period != 0)
-	{
-		while(task_list[++index].Period != 0) ;
-	} // if
-
-	if(task_list[index].Period == 0)
-	{
-		task_list[index].pFunction    = task_ptr;       // Pointer to Function
-		task_list[index].Period       = temp2;          // Period in msec.
-		task_list[index].Counter      = temp2;	        // Countdown timer
-		task_list[index].Delay        = temp1;          // Initial delay before start
-		task_list[index].Status      |= TASK_ENABLED;   // Enable task by default
-		task_list[index].Status      &= ~TASK_READY;    // Task not ready to run
-		task_list[index].Duration     = 0;              // Actual Task Duration
-		task_list[index].Duration_Max = 0;              // Max. Task Duration
-		strncpy(task_list[index].Name, Name, NAME_LEN); // Name of Task
-		max_tasks++; // increase number of tasks
-	} // if
-	return NO_ERR;
+    uint16_t temp1 = (uint16_t)(delay  * TICKS_PER_SEC / 1000);
+    uint16_t temp2 = (uint16_t)(period * TICKS_PER_SEC / 1000);
+    
+    if (max_tasks >= MAX_TASKS) return ERR_MAX_TASKS;
+    //go through the active tasks
+    while ((index < MAX_TASKS) && task_list[index].Period) index++;
+    if (index >= MAX_TASKS) return ERR_MAX_TASKS;
+    
+    if (task_list[index].Period == 0)
+    {
+	    task_list[index].pFunction    = task_ptr;       // Pointer to Function
+	    task_list[index].Period       = temp2;          // Period in msec.
+	    task_list[index].Counter      = temp2;	        // Countdown timer
+	    task_list[index].Delay        = temp1;          // Initial delay before start
+	    task_list[index].Status      |= TASK_ENABLED;   // Enable task by default
+	    task_list[index].Status      &= ~TASK_READY;    // Task not ready to run
+	    task_list[index].Duration     = 0;              // Actual Task Duration
+	    task_list[index].Duration_Max = 0;              // Max. Task Duration
+	    strncpy(task_list[index].Name, Name, NAME_LEN-1); // Name of Task
+		task_list[index].Name[NAME_LEN - 1] = '\0';
+	    max_tasks++; // increase number of tasks
+    } // if
+    return NO_ERR;
 } // add_task()
 
 /*-----------------------------------------------------------------------------
@@ -144,11 +148,13 @@ uint8_t enable_task(char *Name)
 	//go through the active tasks
 	if(task_list[index].Period != 0)
 	{
-		while ((task_list[index].Period != 0) && !found)
+		while ((index < MAX_TASKS) && (task_list[index].Period != 0) && !found)
 		{
 			if (!strcmp(task_list[index].Name,Name))
 			{
+				cli();
 				task_list[index].Status |= TASK_ENABLED;
+				sei();
 				found = true;
 			} // if
 			index++;
@@ -173,11 +179,13 @@ uint8_t disable_task(char *Name)
 	//go through the active tasks
 	if(task_list[index].Period != 0)
 	{
-		while ((task_list[index].Period != 0) && !found)
+		while ((index < MAX_TASKS) && (task_list[index].Period != 0) && !found)
 		{
 			if (!strcmp(task_list[index].Name,Name))
 			{
+				cli();
 				task_list[index].Status &= ~TASK_ENABLED;
+				sei();
 				found = true;
 			} // if
 			index++;
@@ -203,11 +211,13 @@ uint8_t set_task_time_period(uint16_t Period, char *Name)
 	//go through the active tasks
 	if(task_list[index].Period != 0)
 	{
-		while ((task_list[index].Period != 0) && !found)
+		while ((index < MAX_TASKS) && (task_list[index].Period != 0) && !found)
 		{
 			if (!strcmp(task_list[index].Name,Name))
 			{
+				cli();
 				task_list[index].Period = (uint16_t)(Period * TICKS_PER_SEC / 1000);
+				sei();
 				found = true;
 			} // if
 			index++;
@@ -234,9 +244,9 @@ void list_all_tasks(void)
 	//go through the active tasks
 	if(task_list[index].Period != 0)
 	{
-		while (task_list[index].Period != 0)
+		while ((index < MAX_TASKS) && task_list[index].Period != 0)
 		{
-			sprintf(s,"%-11s %5d 0x%02x   %03d   %03d\n", task_list[index].Name, 
+			snprintf(s,sizeof(s),"%-11s %5d 0x%02x   %03d   %03d\n", task_list[index].Name, 
 					  task_list[index].Period  , task_list[index].Status, 
 					  task_list[index].Duration, task_list[index].Duration_Max);
 			xputs(s);

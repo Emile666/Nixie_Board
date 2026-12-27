@@ -1,17 +1,9 @@
 /*==================================================================
-  File Name    : $Id: i2c.h,v 1.1 2016/05/07 09:37:27 Emile Exp $
+  File Name    : i2c.h
   Function name: -
   Author       : Peter Fleury <pfleury@gmx.ch> http://jump.to/fleury
   ------------------------------------------------------------------
   Purpose : This is the header-file for the I2C master interface (i2c.c)
-  ------------------------------------------------------------------
-  $Log: i2c.h,v $
-  Revision 1.1  2016/05/07 09:37:27  Emile
-  - Project restructure
-
-  Revision 1.1.1.1  2016/05/07 08:50:25  Emile
-  - Initial version for 1st time check-in to CVS.
-
   ================================================================== */ 
 #ifndef _I2C_H
 #define _I2C_H   1
