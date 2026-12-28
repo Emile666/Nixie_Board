@@ -13,7 +13,7 @@
 #include "bme280.h"
 #include "eep.h"
 
-char          nixie_ver[] = "Nixie New HW v0.40\n";
+char          nixie_ver[] = "Nixie New HW v0.41\n";
 bool		  test_nixies = false;	    // S3 command / IR #9 command
 bool          relay_status;             // Relay status, on (1) or off (0)
 uint8_t       cnt_50usec  = 0;			// 50 usec. counter
