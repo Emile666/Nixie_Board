@@ -15,7 +15,7 @@
 #include "bmp180.h"
 #include "eep.h"
 
-char          nixie_ver[] = "Nixie Old HW v0.34\n";
+char          nixie_ver[] = "Nixie Old HW v0.35\n";
 bool		  test_nixies = false;	    // S3 command / IR #9 command
 
 uint8_t       cnt_50usec  = 0;       // 50 usec. counter
@@ -125,13 +125,10 @@ ISR(TIMER2_COMPA_vect)
   ------------------------------------------------------------------*/
 ISR (PCINT0_vect)
 {
-    uint16_t diff_ticks;
     uint16_t ticks = tmr1_val(); // counts at f = 62.5 kHz, T = 16 usec.
+    uint16_t diff_ticks = (uint16_t)(ticks - prev_ticks);
     uint8_t  ir_rcvb = PINB & IR_RCV;
 	
-    if (ticks < prev_ticks)
-         diff_ticks = ~prev_ticks + ticks;
-    else diff_ticks = ticks  - prev_ticks;
     //if (ir_rcvb) // copy IR-signal to debug output
     //     PORTB |=  IR_LED;
     //else PORTB &= ~IR_LED;
@@ -314,9 +311,9 @@ void dht22_task(void)
 		char s[32];
 		snprintf(s, sizeof(s), "dht22: RH=%u E-1 %%, ", dht22_hum); 
 		xputs(s);
-		snprintf(s, sizeof(s), " T=%d E-1 �C,", dht22_temp);
+		snprintf(s, sizeof(s), " T=%d E-1  C,", dht22_temp);
 		xputs(s);
-		sprintf(s, sizeof(s), " dewpoint=%d E-1 �C\n",dht22_dewp);
+		snprintf(s, sizeof(s), " dewpoint=%d E-1  C\n",dht22_dewp);
 		xputs(s);
 #endif
 	}
@@ -329,7 +326,7 @@ void dht22_task(void)
 } // dht22_task()
 
 /*------------------------------------------------------------------------
-  Purpose  : This task is called by the Task-Scheduler every second.
+  Purpose  : This task is called by the Task-Scheduler every 5 seconds.
              It reads the BMP180 pressure and temperature.
   Variables: bmp180_pressure, bmp180_temperature
   Returns  : -
@@ -337,7 +334,9 @@ void dht22_task(void)
 void bmp180_task(void)
 {
 	static uint8_t std180 = S180_START_T;
-	//char   s[30];
+#ifdef DEBUG_SENSORS
+    char   s[30];
+#endif
 	bool   err;
 	
 	switch (std180)
@@ -357,7 +356,7 @@ void bmp180_task(void)
 			if (err) xputs("Terr\n");
 			else
 			{
-				sprintf(s,"%4.1f �C\n",bmp180_temp);
+				sprintf(s,"%4.1f  C\n",bmp180_temp);
 				xputs(s);
 			} // else
 #endif
@@ -534,8 +533,8 @@ void ftest_nixies(void)
 /*------------------------------------------------------------------------
   Purpose  : This function converts hours and minutes to minutes.
              blanking time for the Nixies.
-  Variables: p: Time struct containing actual time
-  Returns  : true: blanking is true, false: no blanking
+  Variables: h, m: hours and minutes
+  Returns  : total minutes since 00:00
   ------------------------------------------------------------------------*/
 uint16_t cmin(uint8_t h, uint8_t m)
 {
@@ -563,9 +562,9 @@ bool blanking_active(Time p)
 	uint16_t b = cmin(blank_begin_h, blank_begin_m);
 	uint16_t e = cmin(blank_end_h  , blank_end_m);
 	
-	// (b>=e): Example: 23:30 and 05:30, active if x>=b OR  x<=e
-	// (b< e): Example: 02:30 and 05:30, active if x>=b AND x<=e
-	bool blanking = ((b >= e) && ((x >= b) || (x <= e))) || ((x >= b) && (x < e));
+	// (b>=e): Example: 23:30 and 05:30, active if x>=b OR  x<e
+	// (b< e): Example: 02:30 and 05:30, active if x>=b AND x<e
+	bool blanking = ((b >= e) && ((x >= b) || (x < e))) || ((x >= b) && (x < e));
 	if (blanking_invert) blanking = !blanking;
 	return blanking;
 } // blanking_active()
@@ -600,21 +599,23 @@ void update_esp8266_time(void)
 	    break;
 		
 	    case ESP8266_RETRY:
-			if (last_esp8266 == true)
-			{   // valid e0 response back, set by command_interpreter()
-				esp8266_std  = ESP8266_INIT;
-			} // if
-			else if (++retries > 5)
-			{   // No response from esp8266 after 5 retries, stop trying
-				esp8266_std = ESP8266_INIT;
-				esp8266_tmr = 0; // reset timer here and try again in 12 hours
-			} // else if
-			else if (++retry_tmr >= 60)
-			{   // retry 1 minute later
-				retries++;
-				esp8266_std = ESP8266_UPDATE; // retry once more
-			} // else if
-	    break;
+            	if (last_esp8266 == true)
+            	{   // valid e0 response back, set by command_interpreter()
+            	    esp8266_std  = ESP8266_INIT;
+            	} // if
+            	else if (++retry_tmr >= 60)
+            	{   // retry 1 minute later (max 5 retries)
+            	    if (++retries >= 5)
+            	    {   // No response from esp8266 after 5 retries, stop trying
+            	        esp8266_std = ESP8266_INIT;
+            	        esp8266_tmr = 0; // reset timer here and try again in 12 hours
+            	    } // if
+            	    else
+            	    {
+            	        esp8266_std = ESP8266_UPDATE; // retry once more
+            	    } // else
+            	} // else if
+	    	break;
 		
 	    default:
 			esp8266_tmr = 0;

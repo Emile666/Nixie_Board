@@ -295,27 +295,19 @@ uint8_t execute_single_command(char *s)
 	   switch (num)
 	   {
 	   case 0: // E0 = Get Date & Time from the ESP8266
-		   s1 = strtok(&s[3], sep);
-		   d = atoi(s1);
-		   s1 = strtok(NULL, sep);
-		   mo = atoi(s1);
-		   s1 = strtok(NULL, sep);
-		   y = atoi(s1);
-		   // Second part is the time from the ESP8266
-		   s1 = strtok(NULL, sep);
-		   h = atoi(s1);
-		//    if (dst_active)
-		//    {
-		// 	   if (h == 23)
-		// 		   h = 0;
-		// 	   else
-		// 		   h++;
-		//    } // if
-		   s1 = strtok(NULL, sep);
-		   mi = atoi(s1);
-		   s1 = strtok(NULL, sep);
+		   s1  = strtok(&s[3], sep);
+		   d   = atoi(s1);
+		   s1  = strtok(NULL, sep);
+		   mo  = atoi(s1);
+		   s1  = strtok(NULL, sep);
+		   y   = atoi(s1);
+		   s1  = strtok(NULL, sep); // Second part is the time from the ESP8266
+		   h   = atoi(s1);
+		   s1  = strtok(NULL, sep);
+		   mi  = atoi(s1);
+		   s1  = strtok(NULL, sep);
 		   sec = atoi(s1);
-		   s1 = strtok(NULL, sep);
+		   s1  = strtok(NULL, sep);
 		   if (s1 != NULL)
 		   {
 			   val = atoi(s1); // 0 = DST not active, 1 = DST active
@@ -325,10 +317,6 @@ uint8_t execute_single_command(char *s)
 					eeprom_write_byte(EEPARB_DST, val);
 			   } // if
 		   } // if
-		   if (sec == 59) // add 1 second for the transmit delay
-			   sec = 0;
-		   else
-			   sec++;
 		   if (y > 2020)
 		   {							   // Valid Date & Time received
 			   ds3231_setdate(d, mo, y);   // write to DS3231 IC
@@ -337,8 +325,7 @@ uint8_t execute_single_command(char *s)
 			   set_col_white = true;	   // show briefly on display
 			   esp8266_tmr = 0;			   // Reset update timer
 		   } // if
-		   else
-			   last_esp8266 = false; // response not successful
+		   else last_esp8266 = false;      // response not successful
 		   xputs("Date: ");
 		   print_dow(ds3231_calc_dow(d, mo, y));
 		   sprintf(s2, " %d-%d-%d ", d, mo, y);

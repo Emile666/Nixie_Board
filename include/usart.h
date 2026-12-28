@@ -22,7 +22,7 @@
 #include <stdio.h>
 #include <stdbool.h>
 
-#define USART_BUFLEN (20)
+#define USART_BUFLEN (30)
 #define BAUD         (57600)
 #define MYUBRR       (((((F_CPU * 10) / (16L * BAUD)) + 5) / 10) - 1)
 
